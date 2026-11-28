@@ -21,11 +21,11 @@ android {
 
     buildConfigField("String", "OWNER_NAME", "\"${libs.versions.ownerName.get()}\"")
     buildConfigField("String", "OWNER_EMAIL_SHA256", "\"${libs.versions.ownerAdminEmailHash.get()}\"")
-    val anthropicProxyUrl = System.getenv("ANTHROPIC_PROXY_URL")
-      .orEmpty()
-      .replace("\\", "\\\\")
-      .replace("\"", "\\\"")
-    buildConfigField("String", "ANTHROPIC_PROXY_URL", "\"$anthropicProxyUrl\"")
+    buildConfigField(
+      "String",
+      "ANTHROPIC_PROXY_URL",
+      "\"${System.getenv("ANTHROPIC_PROXY_URL") ?: ""}\""
+    )
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
