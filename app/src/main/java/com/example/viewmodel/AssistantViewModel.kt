@@ -583,7 +583,7 @@ class AssistantViewModel(
                         }
                     }
                     val claudeReply = claudeProxy.generate(
-                        proxyUrl = BuildConfig.ANTHROPIC_PROXY_URL,
+                        proxyUrl = "",
                         idToken = idToken,
                         systemPrompt = systemPrompt,
                         messages = history + (("user" to redactedText))
