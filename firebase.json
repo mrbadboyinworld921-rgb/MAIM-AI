@@ -1,4 +1,10 @@
 {
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default"
+    }
+  ],
   "firestore": [
     {
       "database": "ai-studio-android-maimai-dd7cab04-6fc7-458f-9c3c-bced2f8ffb4c",

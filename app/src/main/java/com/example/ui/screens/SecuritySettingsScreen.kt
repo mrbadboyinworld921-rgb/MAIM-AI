@@ -55,6 +55,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import com.example.BuildConfig
 import com.example.ai.LanguageMode
+import com.example.ai.MindMode
 import com.example.data.cloud.GoogleSignInButton
 import com.example.data.local.AssistantPreferences
 import com.example.ui.theme.ArcCyan
@@ -79,6 +80,7 @@ fun SecuritySettingsScreen(
     missingSpeechService: Boolean,
     activeVoiceProfile: String,
     onSetLanguageMode: (LanguageMode) -> Unit,
+    onSetMindMode: (MindMode) -> Unit,
     onSetAutoEvolve: (Boolean) -> Unit,
     onSetWakeWord: (Boolean) -> Unit,
     onSetContinuous: (Boolean) -> Unit,
@@ -208,13 +210,36 @@ fun SecuritySettingsScreen(
                 border = BorderStroke(1.dp, CyanBorder)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("BUILT-IN AUTONOMOUS MIND", style = MaterialTheme.typography.labelLarge, color = ArcCyan)
+                    Text("AI MIND PROVIDER", style = MaterialTheme.typography.labelLarge, color = ArcCyan)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "100% Standalone Inside App • Zero External AI Connections",
+                        text = if (preferences.mindMode == MindMode.CLAUDE)
+                            "Claude via secure Firebase backend • Anthropic key stays server-side"
+                        else
+                            "100% Standalone Inside App • Zero External AI Connections",
                         style = MaterialTheme.typography.bodySmall,
                         color = NeonEmerald
                     )
+
+                    Spacer(Modifier.height(10.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MindMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = preferences.mindMode == mode,
+                                onClick = { onSetMindMode(mode) },
+                                label = { Text(mode.label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = HoloBlue,
+                                    selectedLabelColor = IceWhite,
+                                    containerColor = HoloSurfaceElevated,
+                                    labelColor = SoftIce
+                                )
+                            )
+                        }
+                    }
 
                     Spacer(Modifier.height(8.dp))
                     ToggleRow(

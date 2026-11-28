@@ -399,7 +399,7 @@ fun HudCoreScreen(
                         },
                         label = {
                             Text(
-                                text = "${skill.title} • ${skill.badge}",
+                                text = "${if (mindMode == MindMode.CLAUDE && skill == MaimSkill.CODE_COPILOT) "Claude Code Copilot" else skill.title} • ${skill.badge}",
                                 style = MaterialTheme.typography.labelSmall
                             )
                         },

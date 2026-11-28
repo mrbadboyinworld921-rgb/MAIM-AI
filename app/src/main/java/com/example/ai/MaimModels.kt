@@ -12,7 +12,8 @@ enum class CoreState {
 }
 
 enum class MindMode(val label: String, val badge: String) {
-    AUTONOMOUS_MIND("MAIM Built-in Mind (100% Standalone)", "BUILT-IN MIND")
+    AUTONOMOUS_MIND("MAIM Built-in Mind (100% Standalone)", "BUILT-IN MIND"),
+    CLAUDE("Claude (Anthropic via Secure Backend)", "CLAUDE")
 }
 
 enum class MindEvolutionStage(val title: String, val minXp: Long) {
@@ -106,7 +107,7 @@ enum class MaimSkill(
         title = "Code Copilot",
         badge = "DEV",
         starterPrompt = "Code Copilot mode ready—ask me any coding or debugging question",
-        systemAddon = "SKILL ACTIVE - SENIOR CODE COPILOT: Explain technical solutions clearly and concisely for voice, focusing on root cause, architecture, and clean fixes."
+        systemAddon = "SKILL ACTIVE - CODE COPILOT: Act as an expert software engineering assistant. Analyze provided code and errors, explain root causes, and give complete, idiomatic fixes with focused tests or commands where useful. Use fenced code blocks for code. State assumptions and never claim to edit or run files this app cannot access. Keep voice answers concise, but provide the complete code requested."
     ),
     MESSAGE_DRAFTER(
         title = "Message Drafter",

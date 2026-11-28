@@ -608,6 +608,7 @@ private fun MaimAuthenticatedRoot(
                                 missingSpeechService = missingSpeechService,
                                 activeVoiceProfile = activeVoiceProfile,
                                 onSetLanguageMode = assistantViewModel::setLanguageMode,
+                                onSetMindMode = assistantViewModel::setMindMode,
                                 onSetAutoEvolve = assistantViewModel::setAutoEvolveEnabled,
                                 onSetWakeWord = assistantViewModel::setWakeWordEnabled,
                                 onSetContinuous = assistantViewModel::setContinuousConversation,

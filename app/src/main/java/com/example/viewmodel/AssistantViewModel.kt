@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.ai.CoreState
+import com.example.ai.ClaudeProxyClient
 import com.example.ai.DeviceTelemetry
 import com.example.ai.IntentActionType
 import com.example.ai.LanguageMode
@@ -41,6 +42,8 @@ import com.example.security.CyberShieldEngine
 import com.example.security.SelfHealingEngine
 import com.example.voice.VoiceController
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -61,6 +64,8 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
 
 private const val TAG = "AssistantViewModel"
 
@@ -97,6 +102,7 @@ class AssistantViewModel(
     private val autonomousMind = MaimAutonomousMind(conceptDao, evolutionDao)
     private val cyberShield = CyberShieldEngine()
     private val selfHealer = SelfHealingEngine()
+    private val claudeProxy = ClaudeProxyClient()
 
     val messages: StateFlow<List<ChatMessageEntity>> = chatDao.observeMessages()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -548,6 +554,58 @@ class AssistantViewModel(
                     if (prefs.autoSpeakResponses) {
                         _coreState.value = CoreState.SPEAKING
                         voiceController.speak(shieldMsg)
+                    } else {
+                        _coreState.value = CoreState.IDLE
+                    }
+                    return@launch
+                }
+
+                if (prefs.mindMode == MindMode.CLAUDE) {
+                    val user = FirebaseAuth.getInstance().currentUser
+                    if (user == null) {
+                        val loginMessage = "Claude mode ke liye pehle Google account se sign in karein."
+                        chatDao.insertMessage(ChatMessageEntity(role = "maim", text = loginMessage, detectedLanguage = "hinglish"))
+                        _errorBanner.value = "Google sign-in required for Claude"
+                        _coreState.value = CoreState.IDLE
+                        if (prefs.autoSpeakResponses) voiceController.speak(loginMessage)
+                        return@launch
+                    }
+
+                    val idToken = getFirebaseIdToken(user)
+                    val history = priorHistory.map {
+                        it.role to it.text
+                    }
+                    val systemPrompt = buildString {
+                        append("You are MAIM, a helpful multilingual Android personal assistant. Respond clearly in English, Hindi, or Hinglish to match the user.")
+                        _activeSkill.value?.let { skill ->
+                            append("\n\n")
+                            append(skill.systemAddon)
+                        }
+                    }
+                    val claudeReply = claudeProxy.generate(
+                        proxyUrl = BuildConfig.ANTHROPIC_PROXY_URL,
+                        idToken = idToken,
+                        systemPrompt = systemPrompt,
+                        messages = history + (("user" to redactedText))
+                    )
+
+                    chatDao.insertMessage(
+                        ChatMessageEntity(
+                            role = "maim",
+                            text = claudeReply,
+                            detectedLanguage = prefs.languageMode.name.lowercase(Locale.ROOT)
+                        )
+                    )
+                    persistLearningOutcome(
+                        MindLearningOutcome(
+                            deltaXp = 2
+                        ),
+                        incrementInteraction = true
+                    )
+                    _streamingText.value = ""
+                    if (prefs.autoSpeakResponses) {
+                        _coreState.value = CoreState.SPEAKING
+                        voiceController.speak(claudeReply)
                     } else {
                         _coreState.value = CoreState.IDLE
                     }
@@ -1364,6 +1422,17 @@ class AssistantViewModel(
             syncProfileToCloud()
         }
     }
+
+    private suspend fun getFirebaseIdToken(user: FirebaseUser): String =
+        suspendCoroutine { continuation ->
+            user.getIdToken(false)
+                .addOnSuccessListener { result ->
+                    continuation.resume(result.token.orEmpty())
+                }
+                .addOnFailureListener { error ->
+                    continuation.resumeWith(Result.failure(error))
+                }
+        }
 
     fun setMindMode(mode: MindMode) {
         viewModelScope.launch {

@@ -1,0 +1,87 @@
+name: Android Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Configure Firebase and Claude
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          ANTHROPIC_PROXY_URL: ${{ secrets.ANTHROPIC_PROXY_URL }}
+        run: |
+          test -n "$GOOGLE_SERVICES_JSON_BASE64" || {
+            echo "Missing GOOGLE_SERVICES_JSON_BASE64 repository secret."
+            exit 1
+          }
+          test -n "$ANTHROPIC_PROXY_URL" || {
+            echo "Missing ANTHROPIC_PROXY_URL repository secret."
+            exit 1
+          }
+          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+          node -e '
+            const config = require("./app/google-services.json");
+            const app = (config.client || []).find(
+              client => client.client_info?.android_client_info?.package_name === "com.aistudio.maimai.kxqvmr"
+            );
+            if (!config.project_info?.project_id ||
+                !app?.oauth_client?.some(client => client.client_type === 3)) {
+              console.error("Firebase config is invalid for this app or lacks its Google Sign-In web client.");
+              process.exit(1);
+            }
+          '
+
+      - name: Create debug signing key
+        run: |
+          keytool -genkeypair \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Build APK
+        env:
+          ANTHROPIC_PROXY_URL: ${{ secrets.ANTHROPIC_PROXY_URL }}
+        run: |
+          gradle assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk MAIM-AI.apk
+
+      - name: Publish APK to GitHub Release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" MAIM-AI.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "MAIM AI $GITHUB_REF_NAME" \
+            --generate-notes
