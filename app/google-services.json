@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "904437770338",
+    "project_id": "maim-ai-59a37",
+    "storage_bucket": "maim-ai-59a37.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:904437770338:android:30de7c3fc5f7ab1c62893b",
+        "android_client_info": {
+          "package_name": "com.aistudio.maimai.kxqvmr"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBOZkGUBfsa3R1Y10Z5p9IubLlbTmqYNRk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

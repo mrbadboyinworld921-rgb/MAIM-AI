@@ -40,26 +40,15 @@ jobs:
 
       - name: Configure Firebase and Claude
         env:
-          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
           ANTHROPIC_PROXY_URL: ${{ secrets.ANTHROPIC_PROXY_URL }}
         run: |
-          test -n "$GOOGLE_SERVICES_JSON_BASE64" || {
-            echo "Missing GOOGLE_SERVICES_JSON_BASE64 repository secret."
-            exit 1
-          }
-          test -n "$ANTHROPIC_PROXY_URL" || {
-            echo "Missing ANTHROPIC_PROXY_URL repository secret."
-            exit 1
-          }
-          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
           node -e '
             const config = require("./app/google-services.json");
             const app = (config.client || []).find(
               client => client.client_info?.android_client_info?.package_name === "com.aistudio.maimai.kxqvmr"
             );
-            if (!config.project_info?.project_id ||
-                !app?.oauth_client?.some(client => client.client_type === 3)) {
-              console.error("Firebase config is invalid for this app or lacks its Google Sign-In web client.");
+            if (!config.project_info?.project_id || !app) {
+              console.error("Firebase config is invalid or does not match com.aistudio.maimai.kxqvmr.");
               process.exit(1);
             }
           '

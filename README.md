@@ -48,11 +48,8 @@ sets up the Android SDK, builds the debug APK, and attaches
 `MAIM-AI.apk` to that GitHub Release. The download link above always points to
 the latest release asset and works after the first release is published.
 
-Before tagging, configure these repository Actions secrets:
-
-- `GOOGLE_SERVICES_JSON_BASE64`: the Base64-encoded Firebase Android config for
-  this app (for example, `base64 -w0 app/google-services.json`).
-- `ANTHROPIC_PROXY_URL`: the deployed HTTPS URL of the Firebase Claude function.
+Before tagging, optionally set the `ANTHROPIC_PROXY_URL` repository Actions secret
+to the deployed HTTPS URL of the Firebase Claude function.
 
 Also set the `ANTHROPIC_API_KEY` Firebase Functions secret and deploy the
 Functions backend. The workflow validates its Firebase config and fails rather
