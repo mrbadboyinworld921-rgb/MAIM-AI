@@ -1,0 +1,259 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- HARDENED GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidServerTime(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+    function isValidUserMindProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120)) &&
+             data.honorific is string && data.honorific.size() >= 1 && data.honorific.size() <= 40 &&
+             data.neuralXp is int && data.neuralXp >= 0 && data.neuralXp <= 100000000 &&
+             data.evolutionStage in [
+               'STAGE_1_AWAKENING',
+               'STAGE_2_ADAPTIVE',
+               'STAGE_3_COGNITIVE',
+               'STAGE_4_SYNTHETIC',
+               'STAGE_5_JARVIS_PRIME'
+             ] &&
+             data.totalInteractions is int && data.totalInteractions >= 0 &&
+             data.conceptsLearned is int && data.conceptsLearned >= 0 &&
+             data.mindMode in ['AUTONOMOUS_MIND', 'HYBRID_CLOUD_BOOST'] &&
+             isValidServerTime(data.createdAt) &&
+             isValidServerTime(data.updatedAt);
+    }
+
+    function isValidMindConcept(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 160 &&
+             data.triggerKeywords is string && data.triggerKeywords.size() >= 1 && data.triggerKeywords.size() <= 500 &&
+             data.responseKnowledge is string && data.responseKnowledge.size() >= 1 && data.responseKnowledge.size() <= 4000 &&
+             data.category in [
+               'USER_FACT',
+               'HABIT_RULE',
+               'WORLD_KNOWLEDGE',
+               'CONVERSATION_SKILL',
+               'CORRECTION'
+             ] &&
+             data.language in ['en', 'hi', 'hinglish'] &&
+             data.synapticWeight is number && data.synapticWeight >= 0.0 && data.synapticWeight <= 20.0 &&
+             data.reinforcementCount is int && data.reinforcementCount >= 0 &&
+             data.source is string && data.source.size() >= 1 && data.source.size() <= 60 &&
+             (!('actionTag' in data) || (data.actionTag is string && data.actionTag.size() <= 300)) &&
+             isValidServerTime(data.createdAt) &&
+             isValidServerTime(data.updatedAt);
+    }
+
+    function isValidTask(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 300 &&
+             data.completed is bool &&
+             data.priority in ['HIGH', 'NORMAL', 'LOW'] &&
+             (!('reminderTimeMillis' in data) || (data.reminderTimeMillis is int && data.reminderTimeMillis >= 0)) &&
+             isValidServerTime(data.createdAt) &&
+             isValidServerTime(data.updatedAt);
+    }
+
+    function isValidNote(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 8000 &&
+             isValidServerTime(data.createdAt) &&
+             isValidServerTime(data.updatedAt);
+    }
+
+    function isValidMemory(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.memoryKey is string && data.memoryKey.size() >= 1 && data.memoryKey.size() <= 120 &&
+             data.memoryValue is string && data.memoryValue.size() >= 1 && data.memoryValue.size() <= 1000 &&
+             isValidServerTime(data.createdAt) &&
+             isValidServerTime(data.updatedAt);
+    }
+
+    function isValidEvolutionLog(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.eventTitle is string && data.eventTitle.size() >= 1 && data.eventTitle.size() <= 300 &&
+             data.deltaXp is int && data.deltaXp >= 0 && data.deltaXp <= 1000 &&
+             data.stageAtTime is string && data.stageAtTime.size() >= 1 && data.stageAtTime.size() <= 60 &&
+             isValidServerTime(data.createdAt) &&
+             isValidServerTime(data.updatedAt);
+    }
+
+    // --- USER PROFILE & AUTONOMOUS MIND SUBCOLLECTIONS ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'honorific', 'neuralXp', 'evolutionStage',
+                         'totalInteractions', 'conceptsLearned', 'mindMode', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'honorific', 'neuralXp', 'evolutionStage',
+                         'totalInteractions', 'conceptsLearned', 'mindMode', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserMindProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUserMindProfile(incoming(), userId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'honorific', 'neuralXp', 'evolutionStage',
+                         'totalInteractions', 'conceptsLearned', 'mindMode', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /mind_concepts/{conceptId} {
+        allow get: if isOwner(userId) && isValidId(conceptId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(conceptId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'topic', 'triggerKeywords', 'responseKnowledge',
+                           'category', 'language', 'synapticWeight', 'reinforcementCount',
+                           'source', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'topic', 'triggerKeywords', 'responseKnowledge',
+                           'category', 'language', 'synapticWeight', 'reinforcementCount',
+                           'source', 'actionTag', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidMindConcept(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(conceptId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidMindConcept(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'topic', 'triggerKeywords', 'responseKnowledge',
+                           'category', 'language', 'synapticWeight', 'reinforcementCount',
+                           'source', 'actionTag', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(conceptId);
+      }
+
+      match /tasks/{taskId} {
+        allow get: if isOwner(userId) && isValidId(taskId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(taskId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'completed', 'priority', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'completed', 'priority', 'reminderTimeMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTask(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(taskId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTask(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'completed', 'priority', 'reminderTimeMillis', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(taskId);
+      }
+
+      match /notes/{noteId} {
+        allow get: if isOwner(userId) && isValidId(noteId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(noteId) &&
+                         incoming().keys().hasAll(['userId', 'title', 'body', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'body', 'createdAt', 'updatedAt']) &&
+                         isValidNote(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(noteId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidNote(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(noteId);
+      }
+
+      match /memories/{memoryId} {
+        allow get: if isOwner(userId) && isValidId(memoryId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(memoryId) &&
+                         incoming().keys().hasAll(['userId', 'memoryKey', 'memoryValue', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'memoryKey', 'memoryValue', 'createdAt', 'updatedAt']) &&
+                         isValidMemory(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(memoryId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidMemory(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memoryKey', 'memoryValue', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(memoryId);
+      }
+
+      match /evolution_logs/{logId} {
+        allow get: if isOwner(userId) && isValidId(logId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(logId) &&
+                         incoming().keys().hasAll(['userId', 'eventTitle', 'deltaXp', 'stageAtTime', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'eventTitle', 'deltaXp', 'stageAtTime', 'createdAt', 'updatedAt']) &&
+                         isValidEvolutionLog(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(logId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidEvolutionLog(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['eventTitle', 'deltaXp', 'stageAtTime', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(logId);
+      }
+    }
+  }
+}

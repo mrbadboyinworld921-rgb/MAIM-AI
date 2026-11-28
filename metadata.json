@@ -1,0 +1,6 @@
+{
+  "name": "MAIM AI",
+  "description": "Futuristic Iron Man-inspired personal AI assistant with voice commands, Gemini intelligence, device controls, and PIN/biometric local vault.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

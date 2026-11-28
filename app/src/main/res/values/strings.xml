@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">MAIM AI</string>
+    <string name="nav_hud">HUD Core</string>
+    <string name="nav_vault">Vault</string>
+    <string name="nav_tools">Briefing</string>
+    <string name="nav_security">Security</string>
+    <string name="cd_arc_reactor">MAIM AI Arc Reactor Core</string>
+    <string name="cd_mic_button">Toggle voice listening</string>
+    <string name="cd_interrupt_button">Interrupt speech playback</string>
+    <string name="cd_attach_image">Attach image for analysis</string>
+    <string name="cd_attach_document">Attach document for summarization</string>
+    <string name="cd_send_command">Send command to MAIM</string>
+    <string name="cd_lock_app">Lock MAIM AI</string>
+    <string name="cd_biometric_unlock">Unlock with Biometrics</string>
+    <string name="cd_delete_item">Delete item</string>
+    <string name="cd_confirm_action">Confirm action</string>
+    <string name="cd_cancel_action">Cancel action</string>
+    <string name="pin_setup_title">INITIALIZE VAULT SECURITY</string>
+    <string name="pin_unlock_title">MAIM SECURITY GATE</string>
+    <string name="pin_subtitle_create">Create a 4-digit local access PIN to protect your conversations, notes, and memories.</string>
+    <string name="pin_subtitle_confirm">Re-enter your 4-digit PIN to confirm.</string>
+    <string name="pin_subtitle_unlock">Enter your 4-digit PIN or use biometrics to initialize MAIM HUD.</string>
+    <string name="pin_error_mismatch">PIN entries did not match. Please try again.</string>
+    <string name="pin_error_incorrect">Incorrect PIN. Access denied.</string>
+    <string name="wake_phrase_hint">Say \"Hey Jarvis\" or tap core</string>
+    <string name="command_input_hint">Ask MAIM in English, Hindi, or Hinglish…</string>
+</resources>

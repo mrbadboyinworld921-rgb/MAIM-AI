@@ -1,0 +1,335 @@
+{
+  "entities": {
+    "UserMindProfile": {
+      "title": "UserMindProfile",
+      "description": "Cloud profile and autonomous neural evolution state for a user's MAIM AI mind.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning user."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Optional display name of the user."
+        },
+        "honorific": {
+          "type": "string",
+          "description": "How MAIM addresses the user (e.g., Sir, Ma'am, Boss)."
+        },
+        "neuralXp": {
+          "type": "integer",
+          "description": "Cumulative Neural XP earned as MAIM evolves."
+        },
+        "evolutionStage": {
+          "type": "string",
+          "enum": [
+            "STAGE_1_AWAKENING",
+            "STAGE_2_ADAPTIVE",
+            "STAGE_3_COGNITIVE",
+            "STAGE_4_SYNTHETIC",
+            "STAGE_5_JARVIS_PRIME"
+          ],
+          "description": "Current autonomous evolution stage of MAIM's mind."
+        },
+        "totalInteractions": {
+          "type": "integer",
+          "description": "Total voice and text interactions processed."
+        },
+        "conceptsLearned": {
+          "type": "integer",
+          "description": "Total active concepts stored in MAIM's neural graph."
+        },
+        "mindMode": {
+          "type": "string",
+          "enum": [
+            "AUTONOMOUS_MIND",
+            "HYBRID_CLOUD_BOOST"
+          ],
+          "description": "Whether MAIM runs purely on its own autonomous mind or uses optional cloud Gemini boost."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created (clients submit FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated (clients submit FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "honorific",
+        "neuralXp",
+        "evolutionStage",
+        "totalInteractions",
+        "conceptsLearned",
+        "mindMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudMindConcept": {
+      "title": "CloudMindConcept",
+      "description": "An evolved neural concept, habit rule, user fact, or harvested knowledge node in MAIM's own mind.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owning user UID."
+        },
+        "topic": {
+          "type": "string",
+          "description": "Canonical topic name."
+        },
+        "triggerKeywords": {
+          "type": "string",
+          "description": "Normalized keywords and phrases triggering this neural node."
+        },
+        "responseKnowledge": {
+          "type": "string",
+          "description": "Synthesized knowledge or learned response for this concept."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "USER_FACT",
+            "HABIT_RULE",
+            "WORLD_KNOWLEDGE",
+            "CONVERSATION_SKILL",
+            "CORRECTION"
+          ],
+          "description": "Category of evolved knowledge."
+        },
+        "language": {
+          "type": "string",
+          "enum": [
+            "en",
+            "hi",
+            "hinglish"
+          ],
+          "description": "Primary language of this concept."
+        },
+        "synapticWeight": {
+          "type": "number",
+          "description": "Reinforcement strength between 0.0 and 20.0."
+        },
+        "reinforcementCount": {
+          "type": "integer",
+          "description": "Number of times recalled or reinforced."
+        },
+        "source": {
+          "type": "string",
+          "description": "Origin of learning (e.g., AUTO_CONVERSATION, USER_TAUGHT, LIVE_HARVEST, CORRECTION)."
+        },
+        "actionTag": {
+          "type": "string",
+          "description": "Optional learned device/app macro tag."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "topic",
+        "triggerKeywords",
+        "responseKnowledge",
+        "category",
+        "language",
+        "synapticWeight",
+        "reinforcementCount",
+        "source",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudTask": {
+      "title": "CloudTask",
+      "description": "User daily task synced across MAIM devices.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "HIGH",
+            "NORMAL",
+            "LOW"
+          ]
+        },
+        "reminderTimeMillis": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "completed",
+        "priority",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudNote": {
+      "title": "CloudNote",
+      "description": "Personal note synced to MAIM Cloud Backend.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "body",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudMemory": {
+      "title": "CloudMemory",
+      "description": "User preference or personal memory synced to MAIM Cloud Backend.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string"
+        },
+        "memoryKey": {
+          "type": "string"
+        },
+        "memoryValue": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "memoryKey",
+        "memoryValue",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudEvolutionLog": {
+      "title": "CloudEvolutionLog",
+      "description": "Timeline milestone recording autonomous self-evolution of MAIM's mind.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string"
+        },
+        "eventTitle": {
+          "type": "string"
+        },
+        "deltaXp": {
+          "type": "integer"
+        },
+        "stageAtTime": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "eventTitle",
+        "deltaXp",
+        "stageAtTime",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserMindProfile"
+      },
+      "description": "Per-user MAIM Mind evolution profile and configuration."
+    },
+    "/users/{userId}/mind_concepts/{conceptId}": {
+      "schema": {
+        "$ref": "#/entities/CloudMindConcept"
+      },
+      "description": "Self-evolving neural knowledge nodes, learned habits, and user facts."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": {
+        "$ref": "#/entities/CloudTask"
+      },
+      "description": "Cloud-synced tasks for the user."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": {
+        "$ref": "#/entities/CloudNote"
+      },
+      "description": "Cloud-synced notes for the user."
+    },
+    "/users/{userId}/memories/{memoryId}": {
+      "schema": {
+        "$ref": "#/entities/CloudMemory"
+      },
+      "description": "Cloud-synced personal memories and preferences."
+    },
+    "/users/{userId}/evolution_logs/{logId}": {
+      "schema": {
+        "$ref": "#/entities/CloudEvolutionLog"
+      },
+      "description": "Cloud-synced autonomous mind evolution milestones."
+    }
+  }
+}
