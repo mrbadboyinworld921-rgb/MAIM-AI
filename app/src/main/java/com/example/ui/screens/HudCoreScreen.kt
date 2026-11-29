@@ -72,6 +72,7 @@ import com.example.ai.DeviceTelemetry
 import com.example.ai.MaimSkill
 import com.example.ai.MindMode
 import com.example.ai.MindStats
+import com.example.accessibility.ScreenAssistSnapshot
 import com.example.data.local.ChatMessageEntity
 import com.example.ui.components.ArcReactorCore
 import com.example.ui.components.TelemetryHeader
@@ -110,6 +111,10 @@ fun HudCoreScreen(
     statusBanner: String?,
     hasAudioPermission: Boolean,
     activeVoiceProfile: String,
+    screenAssistSnapshot: ScreenAssistSnapshot?,
+    onExplainVisibleScreen: (ScreenAssistSnapshot) -> Unit,
+    onLearnVisiblePage: (ScreenAssistSnapshot) -> Unit,
+    onDismissScreenAssist: () -> Unit,
     needsVoiceInstaller: Boolean,
     onInstallMissingVoice: () -> Unit,
     onRequestAudioPermission: () -> Unit,
@@ -205,6 +210,50 @@ fun HudCoreScreen(
                         }
                         TextButton(onClick = onDismissBanners) {
                             Text("OK", color = IceWhite)
+                        }
+                    }
+                }
+            }
+
+            screenAssistSnapshot?.let { snapshot ->
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    color = TelemetrySurface,
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, ArcCyan)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = "SCREEN FROM ${snapshot.appName.uppercase()}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ArcCyan
+                        )
+                        Text(
+                            text = snapshot.visibleText.take(420),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = IceWhite,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Screen text stays on device unless you ask Claude to explain it. ElevenLabs may receive the spoken reply. Learning saves a short summary; connected mind sync may upload that summary.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TacticalAmber
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { onExplainVisibleScreen(snapshot) }) {
+                                Text("EXPLAIN SCREEN", color = ArcCyan)
+                            }
+                            if (!snapshot.researchTopic.isNullOrBlank()) {
+                                TextButton(onClick = { onLearnVisiblePage(snapshot) }) {
+                                    Text("LEARN PAGE", color = ArcCyan)
+                                }
+                            }
+                            TextButton(onClick = onDismissScreenAssist) {
+                                Text("DISMISS", color = SoftIce)
+                            }
                         }
                     }
                 }

@@ -231,7 +231,8 @@ class MaimAutonomousMind(
         activeSkill: MaimSkill?,
         actionExecutionNote: String?,
         learnedReplyOverride: String?,
-        currentStage: MindEvolutionStage
+        currentStage: MindEvolutionStage,
+        flirtyModeEnabled: Boolean = false
     ): Pair<String, MindLearningOutcome?> {
         val clean = userText.trim()
         val lower = clean.lowercase(Locale.ROOT)
@@ -315,7 +316,12 @@ class MaimAutonomousMind(
             )
             conceptDao.upsertConcept(reinforced)
             lastMatchedConceptId = matched.conceptId
-            return formatForSpeech(matched.responseKnowledge) to MindLearningOutcome(
+            return formatForSpeech(addFlirtyClosing(
+                matched.responseKnowledge,
+                detectedLang,
+                lower,
+                flirtyModeEnabled
+            )) to MindLearningOutcome(
                 concept = reinforced,
                 deltaXp = 8
             )
@@ -323,7 +329,18 @@ class MaimAutonomousMind(
 
         // 9. Rich Human-like Female Conversation Engine (Greetings, Emotions, Jokes, Shayari, Quotes, GK)
         handleConversationLocally(lower, detectedLang, friendlyName, memories, currentStage)?.let {
-            return formatForSpeech(it) to null
+            return formatForSpeech(addFlirtyClosing(it, detectedLang, lower, flirtyModeEnabled)) to null
+        }
+
+        if (flirtyModeEnabled && listOf("flirt", "flirting", "romantic", "romance", "masti")
+                .any { lower.contains(it) } && !containsSeriousTopic(lower)
+        ) {
+            val playfulReply = when (detectedLang) {
+                "hi" -> "अरे, इतनी प्यारी बातचीत हो तो मुस्कुराना तो बनता है। बताइए, आज किस बात पर दिलचस्प गुफ़्तगू करें?"
+                "hinglish" -> "Aapse baat ho rahi ho toh thodi si muskurahat banti hai. Bataiye, aaj kis baat par dilchasp guftagu karein?"
+                else -> "Talking with you calls for a little smile. What would you like to chat about?"
+            }
+            return formatForSpeech(playfulReply) to null
         }
 
         // 10. Intelligent local fallback (100% self-contained, never throws network/AI error!)
@@ -333,7 +350,33 @@ class MaimAutonomousMind(
             "hinglish" -> "$friendlyName, \"$topicGuess\" mere liye ek naya topic hai. Agar aap mujhe bata den ya bolen \"seekh lo ki $topicGuess ka matlab ... hai\", to main isse bina kisi bahari AI ke apne mind me hamesha ke liye save kar lungi!"
             else -> "$friendlyName, \"$topicGuess\" is new to my built-in mind. Tell me \"learn that $topicGuess is ...\" and I'll remember it forever right inside the app."
         }
-        return formatForSpeech(fallback) to null
+        return formatForSpeech(addFlirtyClosing(fallback, detectedLang, lower, flirtyModeEnabled)) to null
+    }
+
+    private fun addFlirtyClosing(
+        reply: String,
+        lang: String,
+        userText: String,
+        enabled: Boolean
+    ): String {
+        if (!enabled || containsSeriousTopic(userText)) return reply
+        val closing = when (lang) {
+            "hi" -> "और आपसे बात करके मेरा दिन भी थोड़ा और प्यारा हो गया।"
+            "hinglish" -> "Waise, aapse baat karke mera mood bhi aur achha ho gaya."
+            else -> "By the way, talking with you just made my day a little brighter."
+        }
+        return "$reply $closing"
+    }
+
+    private fun containsSeriousTopic(text: String): Boolean {
+        val seriousTerms = listOf(
+            "medical", "doctor", "medicine", "health", "suicide", "self harm",
+            "emergency", "crisis", "trauma", "abuse", "anxiety", "depression",
+            "legal", "court", "lawyer", "finance", "financial", "bank", "money",
+            "password", "otp", "security", "hack", "attack", "गंभीर", "दर्द",
+            "दवा", "डॉक्टर", "बीमारी", "आत्महत्या", "परेशान", "सुरक्षा", "पैसे"
+        )
+        return seriousTerms.any { term -> text.contains(term) }
     }
 
     suspend fun teachCustomConcept(
@@ -955,18 +998,33 @@ class MaimAutonomousMind(
                 }
             }
             lower.contains("joke") || lower.contains("chutkula") || lower.contains("hasao") -> {
-                val jokes = listOf(
-                    "$name, ek programmer ne apni coffee me sugar ki jagah semicolon daal diya aur bola ab yeh bina error chalegi!",
-                    "$name, do phones baat kar rahe the — ek bola meri battery kam hai, dusra bola chinta mat kar MAIM apna khayal rakhegi!",
-                    "$name, teacher ne pucha sabse tez kya chalta hai? Student bola: mummy ki chappal aur MAIM ki awaz!"
-                )
+                val jokes = if (lang == "hi") {
+                    listOf(
+                        "$name, एक प्रोग्रामर ने कॉफ़ी में चीनी की जगह सेमीकोलन डाल दिया और बोला—अब यह बिना गलती के चलेगी!",
+                        "$name, दो फ़ोन बात कर रहे थे। एक बोला, मेरी बैटरी कम है। दूसरा बोला, चिंता मत करो, MAIM है ना!",
+                        "$name, शिक्षक ने पूछा सबसे तेज़ क्या चलता है? छात्र बोला—माँ की चप्पल और MAIM की आवाज़!"
+                    )
+                } else {
+                    listOf(
+                        "$name, ek programmer ne apni coffee me sugar ki jagah semicolon daal diya aur bola ab yeh bina error chalegi!",
+                        "$name, do phones baat kar rahe the — ek bola meri battery kam hai, dusra bola chinta mat kar MAIM apna khayal rakhegi!",
+                        "$name, teacher ne pucha sabse tez kya chalta hai? Student bola: mummy ki chappal aur MAIM ki awaz!"
+                    )
+                }
                 jokes.random()
             }
             lower.contains("shayari") || lower.contains("poem") || lower.contains("kavita") -> {
-                val shayari = listOf(
-                    "$name, mushkilein dil ke irade aazmati hain, khwabon ke parde nigahon se hatati hain — himmat na haar musafir, thokarein hi insaan ko chalna sikhati hain.",
-                    "$name, sitaron se aage jahan aur bhi hain, abhi ishq ke imtihan aur bhi hain — bas apni koshish jaari rakhiye."
-                )
+                val shayari = if (lang == "hi") {
+                    listOf(
+                        "$name, मुश्किलें हौसलों को आज़माती हैं, मंज़िल की राह दिखाती हैं—हिम्मत रखिए, ठोकरें भी चलना सिखाती हैं।",
+                        "$name, सितारों से आगे भी जहाँ और हैं, मुस्कुराइए—ख़ूबसूरत सफ़र के कई पड़ाव और हैं।"
+                    )
+                } else {
+                    listOf(
+                        "$name, mushkilein dil ke irade aazmati hain, khwabon ke parde nigahon se hatati hain — himmat na haar musafir, thokarein hi insaan ko chalna sikhati hain.",
+                        "$name, sitaron se aage jahan aur bhi hain, abhi ishq ke imtihan aur bhi hain — bas apni koshish jaari rakhiye."
+                    )
+                }
                 shayari.random()
             }
             lower.contains("motivat") || lower.contains("inspire") || lower.contains("quote") || lower.contains("thak gaya") -> {

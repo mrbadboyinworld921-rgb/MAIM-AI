@@ -38,7 +38,7 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Configure Firebase and Claude
+      - name: Validate Firebase configuration
         run: |
           node -e '
             const config = require("./app/google-services.json");
@@ -51,19 +51,40 @@ jobs:
             }
           '
 
-      - name: Create debug signing key
+      - name: Load stable debug signing key
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          DEBUG_KEYSTORE_PASSWORD: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
+          DEBUG_KEY_ALIAS: ${{ secrets.DEBUG_KEY_ALIAS }}
+          DEBUG_KEY_PASSWORD: ${{ secrets.DEBUG_KEY_PASSWORD }}
         run: |
-          keytool -genkeypair \
+          test -n "$DEBUG_KEYSTORE_BASE64" || {
+            echo "Missing DEBUG_KEYSTORE_BASE64 repository secret."
+            exit 1
+          }
+          test -n "$DEBUG_KEYSTORE_PASSWORD" || {
+            echo "Missing DEBUG_KEYSTORE_PASSWORD repository secret."
+            exit 1
+          }
+          test -n "$DEBUG_KEY_ALIAS" || {
+            echo "Missing DEBUG_KEY_ALIAS repository secret."
+            exit 1
+          }
+          test -n "$DEBUG_KEY_PASSWORD" || {
+            echo "Missing DEBUG_KEY_PASSWORD repository secret."
+            exit 1
+          }
+          printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > debug.keystore
+          keytool -list \
             -keystore debug.keystore \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+            -storepass "$DEBUG_KEYSTORE_PASSWORD" \
+            -alias "$DEBUG_KEY_ALIAS" >/dev/null
 
       - name: Build APK
+        env:
+          DEBUG_KEYSTORE_PASSWORD: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
+          DEBUG_KEY_ALIAS: ${{ secrets.DEBUG_KEY_ALIAS }}
+          DEBUG_KEY_PASSWORD: ${{ secrets.DEBUG_KEY_PASSWORD }}
         run: |
           gradle assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk MAIM-AI.apk

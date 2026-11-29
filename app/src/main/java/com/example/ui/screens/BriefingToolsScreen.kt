@@ -97,6 +97,7 @@ fun BriefingToolsScreen(
     onSetQuickAlarm: () -> Unit,
     onCreateCalendarEvent: () -> Unit,
     onSearchGoogle: (String) -> Unit,
+    onLearnWithGoogle: (String) -> Unit,
     onSummarizeUrl: (String) -> Unit,
     onSummarizeDocument: (Uri) -> Unit,
     onRequestDeleteLastDocument: () -> Unit,
@@ -111,7 +112,8 @@ fun BriefingToolsScreen(
     onRunSelfHealNow: () -> Unit,
     onClearSecurityLogs: () -> Unit,
     onRevokeAdminAuthority: () -> Unit,
-    onAskCodingLanguage: (String) -> Unit
+    onAskCodingLanguage: (String) -> Unit,
+    onOpenCodespaces: (String?) -> Unit
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
@@ -124,6 +126,8 @@ fun BriefingToolsScreen(
     }
     var urlInput by remember { mutableStateOf("") }
     var searchInput by remember { mutableStateOf("") }
+    var githubRepositoryInput by remember { mutableStateOf("") }
+    val githubRepository = parseGithubRepository(githubRepositoryInput)
 
     val documentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -387,6 +391,26 @@ fun BriefingToolsScreen(
                         }
                     }
 
+                    OutlinedButton(
+                        onClick = {
+                            if (searchInput.isNotBlank()) {
+                                onLearnWithGoogle(searchInput.trim())
+                                searchInput = ""
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize(),
+                        border = BorderStroke(1.dp, ArcCyan)
+                    ) {
+                        Text("Learn this topic with Google", color = ArcCyan)
+                    }
+                    Text(
+                        "Google opens visibly. Choose a page, tap the MAIM bubble, review its text, then choose whether to learn it.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SoftIce
+                    )
+
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Row(
@@ -456,6 +480,66 @@ fun BriefingToolsScreen(
                 }
             }
 
+            Surface(
+                color = TelemetrySurface,
+                shape = MaterialTheme.shapes.large,
+                border = BorderStroke(1.dp, CyanBorder)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Code, contentDescription = null, tint = ArcCyan)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "GITHUB CODESPACES APP WORKSPACE",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ArcCyan
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Open a cloud coding workspace in your browser. GitHub provides its terminal, preview, and build tools; MAIM cannot run or inspect that terminal. You control every command and install step. Codespaces usage may be billed by GitHub.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SoftIce
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = githubRepositoryInput,
+                        onValueChange = { githubRepositoryInput = it },
+                        label = { Text("GitHub repository URL") },
+                        placeholder = { Text("https://github.com/owner/repository") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = ArcCyan,
+                            unfocusedBorderColor = CyanBorder,
+                            focusedTextColor = IceWhite,
+                            unfocusedTextColor = IceWhite
+                        )
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { onOpenCodespaces(githubRepository) },
+                            enabled = githubRepository != null,
+                            modifier = Modifier.weight(1f).minimumInteractiveComponentSize(),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ArcCyan,
+                                contentColor = ObsidianVoid
+                            )
+                        ) {
+                            Text("Open Repo Workspace")
+                        }
+                        OutlinedButton(
+                            onClick = { onOpenCodespaces(null) },
+                            modifier = Modifier.weight(1f).minimumInteractiveComponentSize(),
+                            border = BorderStroke(1.dp, ArcCyan)
+                        ) {
+                            Text("Browse Templates", color = IceWhite)
+                        }
+                    }
+                }
+            }
+
             // 5. Built-in Popular Coding Languages (32)
             Surface(
                 color = TelemetrySurface,
@@ -500,6 +584,25 @@ fun BriefingToolsScreen(
             }
         }
     }
+}
+
+private fun parseGithubRepository(value: String): String? {
+    val uri = Uri.parse(value.trim())
+    if (uri.scheme != "https" || uri.host?.lowercase() !in setOf("github.com", "www.github.com")) {
+        return null
+    }
+    if (uri.encodedUserInfo != null || uri.port != -1 ||
+        !uri.query.isNullOrEmpty() || !uri.fragment.isNullOrEmpty()
+    ) {
+        return null
+    }
+    val segments = uri.pathSegments
+    if (segments.size != 2) return null
+    val owner = segments[0]
+    val repository = segments[1].removeSuffix(".git")
+    val validSegment = Regex("[A-Za-z0-9_.-]+")
+    if (!validSegment.matches(owner) || !validSegment.matches(repository)) return null
+    return "$owner/$repository"
 }
 
 @Composable

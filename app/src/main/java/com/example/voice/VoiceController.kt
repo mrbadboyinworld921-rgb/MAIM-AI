@@ -2,6 +2,7 @@ package com.example.voice
 
 import android.content.Context
 import android.content.Intent
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -14,11 +15,22 @@ import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import android.util.Log
 import com.example.ai.LanguageMode
+import com.google.firebase.functions.FirebaseFunctions
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.Locale
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.util.Locale
-import java.util.UUID
 
 private const val TAG = "VoiceController"
 
@@ -26,9 +38,13 @@ class VoiceController(context: Context) {
 
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val speechScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var speechRecognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
+    private var cloudSpeechJob: Job? = null
+    private var cloudMediaPlayer: MediaPlayer? = null
+    private var cloudAudioFile: File? = null
     private var ttsReady = false
 
     private val _isListening = MutableStateFlow(false)
@@ -61,6 +77,7 @@ class VoiceController(context: Context) {
     private var activeLanguageMode: LanguageMode = LanguageMode.AUTO
     private var speechRate: Float = 1.0f
     private var voicePitch: Float = 1.12f
+    private var elevenLabsVoiceEnabled: Boolean = true
     private var continuousLoop: Boolean = true
     private var wakePhraseArmed: Boolean = false
     private var awaitingCommandAfterWake: Boolean = false
@@ -300,6 +317,7 @@ class VoiceController(context: Context) {
         languageMode: LanguageMode,
         speechRate: Float,
         voicePitch: Float,
+        elevenLabsVoiceEnabled: Boolean,
         continuous: Boolean,
         onCommand: (String) -> Unit,
         onWake: () -> Unit,
@@ -308,6 +326,7 @@ class VoiceController(context: Context) {
         this.activeLanguageMode = languageMode
         this.speechRate = speechRate
         this.voicePitch = voicePitch
+        this.elevenLabsVoiceEnabled = elevenLabsVoiceEnabled
         this.continuousLoop = continuous
         this.onCommandCaptured = onCommand
         this.onWakeTriggered = onWake
@@ -366,28 +385,116 @@ class VoiceController(context: Context) {
             .replace(Regex("\\s+"), " ")
             .trim()
         if (cleanText.isEmpty()) return
-        if (!ttsReady) {
+        if (!ttsReady && !elevenLabsVoiceEnabled) {
             pendingSpeechText = cleanText
             return
         }
 
         mainHandler.post {
+            stopSpeakingInternal()
             if (_isListening.value) {
                 runCatching { speechRecognizer?.cancel() }
                 _isListening.value = false
             }
 
-            val hasDevanagari = cleanText.any { it in '\u0900'..'\u097F' }
-            val targetLocale = when {
-                hasDevanagari || activeLanguageMode == LanguageMode.HINDI -> Locale("hi", "IN")
-                else -> Locale("en", "IN")
+            if (elevenLabsVoiceEnabled) {
+                speakWithElevenLabs(cleanText)
+                return@post
             }
+            speakWithAndroidTts(cleanText)
+        }
+    }
 
-            applyBestFemaleVoice(targetLocale)
-            tts?.setSpeechRate(speechRate)
-            val utteranceId = UUID.randomUUID().toString()
-            _isSpeaking.value = true
-            tts?.speak(cleanText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+    private fun speakWithAndroidTts(cleanText: String) {
+        if (!ttsReady) {
+            pendingSpeechText = cleanText
+            return
+        }
+        val hasDevanagari = cleanText.any { it in '\u0900'..'\u097F' }
+        val targetLocale = when {
+            hasDevanagari || activeLanguageMode == LanguageMode.HINDI -> Locale("hi", "IN")
+            else -> Locale("en", "IN")
+        }
+
+        applyBestFemaleVoice(targetLocale)
+        tts?.setSpeechRate(speechRate)
+        val utteranceId = UUID.randomUUID().toString()
+        _isSpeaking.value = true
+        tts?.speak(cleanText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+    }
+
+    private fun speakWithElevenLabs(cleanText: String) {
+        _isSpeaking.value = true
+        cloudSpeechJob = speechScope.launch {
+            try {
+                val response = FirebaseFunctions.getInstance("us-central1")
+                    .getHttpsCallable("speakWithElevenLabs")
+                    .call(
+                        mapOf(
+                            "text" to cleanText,
+                            "speed" to speechRate.coerceIn(0.7f, 1.2f)
+                        )
+                    )
+                    .await()
+                val encodedAudio = (response.data as? Map<*, *>)?.get("audioContent") as? String
+                    ?: error("Voice service returned no audio.")
+                val audioBytes = android.util.Base64.decode(encodedAudio, android.util.Base64.DEFAULT)
+                check(audioBytes.isNotEmpty()) { "Voice service returned empty audio." }
+                val audioFile = withContext(Dispatchers.IO) {
+                    File.createTempFile("maim-voice-", ".mp3", appContext.cacheDir).apply {
+                        writeBytes(audioBytes)
+                    }
+                }
+                cloudAudioFile = audioFile
+                if (!isActive) {
+                    audioFile.delete()
+                    return@launch
+                }
+
+                val player = MediaPlayer()
+                cloudMediaPlayer = player
+                player.setDataSource(audioFile.absolutePath)
+                player.setOnPreparedListener { prepared ->
+                    _voiceStatusError.value = null
+                    _activeVoiceProfile.value = "ElevenLabs Voice (Online)"
+                    _isSpeaking.value = true
+                    prepared.start()
+                }
+                player.setOnCompletionListener {
+                    if (cloudMediaPlayer === it) {
+                        cloudMediaPlayer = null
+                        cloudAudioFile?.delete()
+                        cloudAudioFile = null
+                        it.release()
+                        _isSpeaking.value = false
+                        mainHandler.postDelayed({ onTtsFinished?.invoke() }, 380L)
+                    }
+                }
+                player.setOnErrorListener { failedPlayer, _, _ ->
+                    if (cloudMediaPlayer === failedPlayer) {
+                        cloudMediaPlayer = null
+                        cloudAudioFile?.delete()
+                        cloudAudioFile = null
+                        failedPlayer.release()
+                        _voiceStatusError.value =
+                            "ElevenLabs playback failed; using the device's offline voice."
+                        speakWithAndroidTts(cleanText)
+                    }
+                    true
+                }
+                player.prepareAsync()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "ElevenLabs speech failed; falling back to Android TTS.", e)
+                cloudAudioFile?.delete()
+                cloudAudioFile = null
+                cloudMediaPlayer?.release()
+                cloudMediaPlayer = null
+                _voiceStatusError.value =
+                    "ElevenLabs voice unavailable; using the device's offline voice."
+                speakWithAndroidTts(cleanText)
+            }
         }
     }
 
@@ -405,6 +512,15 @@ class VoiceController(context: Context) {
     }
 
     private fun stopSpeakingInternal() {
+        cloudSpeechJob?.cancel()
+        cloudSpeechJob = null
+        cloudMediaPlayer?.let { player ->
+            runCatching { player.stop() }
+            player.release()
+        }
+        cloudMediaPlayer = null
+        cloudAudioFile?.delete()
+        cloudAudioFile = null
         runCatching { tts?.stop() }
         _isSpeaking.value = false
     }

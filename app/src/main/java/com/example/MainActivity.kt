@@ -1,9 +1,14 @@
 package com.example
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -71,6 +76,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.example.ai.MindEvolutionWorker
 import com.example.ai.configureAppCheck
+import com.example.accessibility.ScreenAssistHandoff
 import com.example.data.cloud.MaimCloudRepository
 import com.example.data.cloud.authStateFlow
 import com.example.data.cloud.signOutCloudBackend
@@ -80,6 +86,7 @@ import com.example.device.DeviceControlManager
 import com.example.ui.components.ConfirmationHudDialog
 import com.example.ui.screens.BriefingToolsScreen
 import com.example.ui.screens.HudCoreScreen
+import com.example.ui.screens.OwnerPhoneAuthScreen
 import com.example.ui.screens.SecurityGateScreen
 import com.example.ui.screens.SecuritySettingsScreen
 import com.example.ui.screens.VaultScreen
@@ -92,11 +99,15 @@ import com.example.ui.theme.SoftIce
 import com.example.ui.theme.TelemetrySurface
 import com.example.viewmodel.AssistantViewModel
 import com.example.viewmodel.SecurityViewModel
-import com.example.voice.VoiceController
+import com.example.voice.VoiceControllerProvider
+import com.example.voice.VoiceListeningService
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.functions.FirebaseFunctionsException
 import com.google.firebase.firestore.FirebaseFirestore
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.tasks.await
 
 const val ROUTE_HUD = "hud_core"
 const val ROUTE_VAULT = "local_vault"
@@ -156,6 +167,11 @@ class MainActivity : FragmentActivity() {
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
 }
 
 @Composable
@@ -165,6 +181,8 @@ fun MaimAppRoot(
     val securityPrefs by securityViewModel.preferences.collectAsStateWithLifecycle()
     val isUnlocked by securityViewModel.isUnlocked.collectAsStateWithLifecycle()
     val pinError by securityViewModel.pinError.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val securityPrefsRepository = remember(context) { SecurityPreferencesRepository(context) }
 
     if (!isUnlocked) {
         SecurityGateScreen(
@@ -182,26 +200,93 @@ fun MaimAppRoot(
     val auth = Firebase.auth
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
     val user = currentUser
+    val cachedOwnerUid = securityPrefs.ownerPhoneUid
 
-    key(user?.uid ?: "standalone_local") {
-        MaimAuthenticatedRoot(
-            currentUserId = user?.uid,
-            userEmail = user?.email,
-            userDisplayName = user?.displayName,
-            securityViewModel = securityViewModel
+    var ownerAuthAttempt by remember { mutableStateOf(0) }
+    var ownerAuthError by remember { mutableStateOf<String?>(null) }
+    var ownerAccessGranted by remember(user?.uid) { mutableStateOf(false) }
+    var isCheckingOwnerAccess by remember(user?.uid) { mutableStateOf(user != null) }
+
+    LaunchedEffect(user?.uid, ownerAuthAttempt, cachedOwnerUid) {
+        if (user == null) {
+            ownerAccessGranted = false
+            isCheckingOwnerAccess = false
+        } else if (cachedOwnerUid == user.uid) {
+            ownerAccessGranted = true
+            isCheckingOwnerAccess = false
+            ownerAuthError = null
+        } else {
+            isCheckingOwnerAccess = true
+            ownerAuthError = null
+            try {
+                val response = FirebaseFunctions.getInstance("us-central1")
+                    .getHttpsCallable("verifyOwnerPhone")
+                    .call()
+                    .await()
+                ownerAccessGranted =
+                    (response.data as? Map<*, *>)?.get("authorized") == true
+                if (!ownerAccessGranted) {
+                    ownerAuthError = "Owner authorization was not confirmed."
+                    auth.signOut()
+                } else {
+                    securityPrefsRepository.setOwnerPhoneUid(user.uid)
+                }
+            } catch (e: FirebaseFunctionsException) {
+                ownerAccessGranted = false
+                ownerAuthError = when (e.code) {
+                    FirebaseFunctionsException.Code.PERMISSION_DENIED ->
+                        "This phone number is not authorized."
+                    FirebaseFunctionsException.Code.UNAUTHENTICATED ->
+                        "Sign in with your phone number again."
+                    else ->
+                        "Could not verify owner access. Check your internet connection and try again."
+                }
+                if (e.code == FirebaseFunctionsException.Code.PERMISSION_DENIED) {
+                    auth.signOut()
+                }
+            } catch (_: Exception) {
+                ownerAccessGranted = false
+                ownerAuthError =
+                    "Could not verify owner access. Check your internet connection and try again."
+            } finally {
+                isCheckingOwnerAccess = false
+            }
+        }
+    }
+
+    when {
+        isCheckingOwnerAccess -> OwnerPhoneAuthScreen(
+            errorMessage = null,
+            verificationInProgress = true,
+            onSignedIn = {}
         )
+        user == null || !ownerAccessGranted -> OwnerPhoneAuthScreen(
+            errorMessage = ownerAuthError,
+            onSignedIn = {
+                ownerAuthError = null
+                ownerAuthAttempt += 1
+            }
+        )
+        else -> key("${user.uid}:$ownerAuthAttempt") {
+            MaimAuthenticatedRoot(
+                currentUserId = user.uid,
+                authSessionId = ownerAuthAttempt,
+                userDisplayName = user.displayName,
+                securityViewModel = securityViewModel
+            )
+        }
     }
 }
 
 @Composable
 private fun MaimAuthenticatedRoot(
     currentUserId: String?,
-    userEmail: String?,
+    authSessionId: Int,
     userDisplayName: String?,
     securityViewModel: SecurityViewModel
 ) {
     val assistantViewModel: AssistantViewModel = viewModel(
-        key = currentUserId ?: "standalone_local",
+        key = "${currentUserId ?: "standalone_local"}:$authSessionId",
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY]) {
@@ -218,11 +303,11 @@ private fun MaimAuthenticatedRoot(
                     db = MaimDatabase.getInstance(app),
                     prefsRepo = SecurityPreferencesRepository(app),
                     deviceManager = DeviceControlManager(app),
-                    voiceController = VoiceController(app),
+                    voiceController = VoiceControllerProvider.get(app),
                     cloudRepo = optionalCloudRepo,
                     currentUserId = currentUserId,
                     userDisplayName = userDisplayName,
-                    userEmail = userEmail
+                    ownerPhoneVerified = true
                 )
             }
         }
@@ -234,6 +319,15 @@ private fun MaimAuthenticatedRoot(
     val navController = rememberNavController()
     val currentEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentEntry?.destination?.route ?: ROUTE_HUD
+    val screenAssistSnapshot by ScreenAssistHandoff.snapshot.collectAsStateWithLifecycle()
+
+    LaunchedEffect(screenAssistSnapshot, currentRoute) {
+        if (screenAssistSnapshot != null && currentRoute != ROUTE_HUD) {
+            navController.navigate(ROUTE_HUD) {
+                launchSingleTop = true
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         val evolutionWork = PeriodicWorkRequestBuilder<MindEvolutionWorker>(6, TimeUnit.HOURS).build()
@@ -338,6 +432,14 @@ private fun MaimAuthenticatedRoot(
     val isListening by assistantViewModel.voiceController.isListening.collectAsStateWithLifecycle()
     val isWakeArmed by assistantViewModel.voiceController.isWakeMode.collectAsStateWithLifecycle()
     val voiceError by assistantViewModel.voiceController.voiceStatusError.collectAsStateWithLifecycle()
+
+    LaunchedEffect(hasAudioPermission, prefs.continuousConversation, prefs.wakeWordEnabled) {
+        if (hasAudioPermission && (prefs.continuousConversation || prefs.wakeWordEnabled)) {
+            VoiceListeningService.start(context)
+        } else {
+            VoiceListeningService.stop(context)
+        }
+    }
 
     val navigateTab: (String) -> Unit = { route ->
         navController.navigate(route) {
@@ -469,6 +571,16 @@ private fun MaimAuthenticatedRoot(
                                 statusBanner = statusBanner,
                                 hasAudioPermission = hasAudioPermission,
                                 activeVoiceProfile = activeVoiceProfile,
+                                screenAssistSnapshot = screenAssistSnapshot,
+                                onExplainVisibleScreen = { snapshot ->
+                                    assistantViewModel.explainVisibleScreen(snapshot)
+                                    ScreenAssistHandoff.clear()
+                                },
+                                onLearnVisiblePage = { snapshot ->
+                                    assistantViewModel.learnVisiblePage(snapshot)
+                                    ScreenAssistHandoff.clear()
+                                },
+                                onDismissScreenAssist = ScreenAssistHandoff::clear,
                                 needsVoiceInstaller = missingVoiceData || missingSpeechService,
                                 onInstallMissingVoice = {
                                     if (missingVoiceData) {
@@ -509,6 +621,7 @@ private fun MaimAuthenticatedRoot(
                                 onDismissBanners = assistantViewModel::dismissBanners,
                                 onLockClicked = {
                                     assistantViewModel.voiceController.stopAllListening()
+                                    VoiceListeningService.stop(context)
                                     securityViewModel.lockVault()
                                 }
                             )
@@ -570,6 +683,7 @@ private fun MaimAuthenticatedRoot(
                                 onSetQuickAlarm = assistantViewModel::openAlarmQuickIntent,
                                 onCreateCalendarEvent = assistantViewModel::openCalendarQuickIntent,
                                 onSearchGoogle = assistantViewModel::searchGoogleQuick,
+                                onLearnWithGoogle = assistantViewModel::startGoogleLearning,
                                 onSummarizeUrl = { url ->
                                     assistantViewModel.summarizeWebsite(url)
                                     navigateTab(ROUTE_HUD)
@@ -592,10 +706,37 @@ private fun MaimAuthenticatedRoot(
                                 onToggleAutoSelfHeal = assistantViewModel::setAutoSelfHealEnabled,
                                 onRunSelfHealNow = assistantViewModel::triggerSelfHealNow,
                                 onClearSecurityLogs = assistantViewModel::clearSecurityEvents,
-                                onRevokeAdminAuthority = assistantViewModel::revokeAdminAuthority,
+                                onRevokeAdminAuthority = {
+                                    assistantViewModel.revokeAdminAuthority {
+                                        assistantViewModel.voiceController.stopAllListening()
+                                        VoiceListeningService.stop(context)
+                                        signOutCloudBackend(credentialManager, scope)
+                                    }
+                                },
                                 onAskCodingLanguage = { prompt ->
                                     assistantViewModel.sendCommand(prompt, context as? FragmentActivity)
                                     navigateTab(ROUTE_HUD)
+                                },
+                                onOpenCodespaces = { repository ->
+                                    val workspaceUri = if (repository == null) {
+                                        Uri.parse("https://github.com/codespaces/new")
+                                    } else {
+                                        Uri.parse("https://github.com/codespaces/new")
+                                            .buildUpon()
+                                            .appendQueryParameter("repo", repository)
+                                            .build()
+                                    }
+                                    try {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, workspaceUri)
+                                        )
+                                    } catch (error: ActivityNotFoundException) {
+                                        Toast.makeText(
+                                            context,
+                                            "No browser is available to open GitHub Codespaces.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
                                 }
                             )
                         }
@@ -603,11 +744,13 @@ private fun MaimAuthenticatedRoot(
                         composable(ROUTE_SECURITY) {
                             SecuritySettingsScreen(
                                 preferences = prefs,
-                                isCloudSignedIn = userEmail != null,
+                                isCloudSignedIn = currentUserId != null,
                                 missingVoiceData = missingVoiceData,
                                 missingSpeechService = missingSpeechService,
                                 activeVoiceProfile = activeVoiceProfile,
                                 onSetLanguageMode = assistantViewModel::setLanguageMode,
+                                onSetFlirtyModeEnabled = assistantViewModel::setFlirtyModeEnabled,
+                                onSetElevenLabsVoiceEnabled = assistantViewModel::setElevenLabsVoiceEnabled,
                                 onSetMindMode = assistantViewModel::setMindMode,
                                 onSetAutoEvolve = assistantViewModel::setAutoEvolveEnabled,
                                 onSetWakeWord = assistantViewModel::setWakeWordEnabled,
@@ -622,12 +765,22 @@ private fun MaimAuthenticatedRoot(
                                 onRequestClearHistory = assistantViewModel::requestClearChatHistory,
                                 onLockVault = {
                                     assistantViewModel.voiceController.stopAllListening()
+                                    VoiceListeningService.stop(context)
                                     securityViewModel.lockVault()
                                 },
-                                onRevokeAdminAuthority = assistantViewModel::revokeAdminAuthority,
+                                onRevokeAdminAuthority = {
+                                    assistantViewModel.revokeAdminAuthority {
+                                        assistantViewModel.voiceController.stopAllListening()
+                                        VoiceListeningService.stop(context)
+                                        signOutCloudBackend(credentialManager, scope)
+                                    }
+                                },
                                 onCloudSignOut = {
-                                    assistantViewModel.voiceController.stopAllListening()
-                                    signOutCloudBackend(credentialManager, scope)
+                                    assistantViewModel.revokeAdminAuthority {
+                                        assistantViewModel.voiceController.stopAllListening()
+                                        VoiceListeningService.stop(context)
+                                        signOutCloudBackend(credentialManager, scope)
+                                    }
                                 },
                                 onRequestAllPermissions = requestAllPermissionsOnce,
                                 onInstallTtsVoicePack = {
@@ -636,7 +789,12 @@ private fun MaimAuthenticatedRoot(
                                 onInstallSpeechService = {
                                     assistantViewModel.voiceController.launchSpeechServiceInstaller(context)
                                 },
-                                onRequestSystemBrightness = assistantViewModel::requestSystemBrightnessAccess
+                                onRequestSystemBrightness = assistantViewModel::requestSystemBrightnessAccess,
+                                onOpenScreenAssistSettings = {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                    )
+                                }
                             )
                         }
                     }

@@ -1,5 +1,7 @@
 <resources>
     <string name="app_name">MAIM AI</string>
+    <string name="screen_assist_service_label">MAIM cross-app screen helper</string>
+    <string name="screen_assist_accessibility_description">Shows a MAIM helper bubble in other apps. Screen text is read only after you tap the bubble, and MAIM never taps or types in other apps.</string>
     <string name="nav_hud">HUD Core</string>
     <string name="nav_vault">Vault</string>
     <string name="nav_tools">Briefing</string>

@@ -56,7 +56,6 @@ import androidx.core.content.ContextCompat
 import com.example.BuildConfig
 import com.example.ai.LanguageMode
 import com.example.ai.MindMode
-import com.example.data.cloud.GoogleSignInButton
 import com.example.data.local.AssistantPreferences
 import com.example.ui.theme.ArcCyan
 import com.example.ui.theme.CriticalCrimson
@@ -80,6 +79,8 @@ fun SecuritySettingsScreen(
     missingSpeechService: Boolean,
     activeVoiceProfile: String,
     onSetLanguageMode: (LanguageMode) -> Unit,
+    onSetFlirtyModeEnabled: (Boolean) -> Unit,
+    onSetElevenLabsVoiceEnabled: (Boolean) -> Unit,
     onSetMindMode: (MindMode) -> Unit,
     onSetAutoEvolve: (Boolean) -> Unit,
     onSetWakeWord: (Boolean) -> Unit,
@@ -98,7 +99,8 @@ fun SecuritySettingsScreen(
     onRequestAllPermissions: () -> Unit,
     onInstallTtsVoicePack: () -> Unit,
     onInstallSpeechService: () -> Unit,
-    onRequestSystemBrightness: () -> Unit
+    onRequestSystemBrightness: () -> Unit,
+    onOpenScreenAssistSettings: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -107,7 +109,6 @@ fun SecuritySettingsScreen(
         mutableStateOf(preferences.userHonorific)
     }
     var showChangePinDialog by remember { mutableStateOf(false) }
-    var cloudAuthError by remember { mutableStateOf<String?>(null) }
 
     val micGranted = ContextCompat.checkSelfPermission(
         context, Manifest.permission.RECORD_AUDIO
@@ -200,6 +201,13 @@ fun SecuritySettingsScreen(
                             )
                         }
                     }
+                    Spacer(Modifier.height(8.dp))
+                    ToggleRow(
+                        title = "Playful Flirting",
+                        subtitle = "Use light, respectful flirting in casual chats; serious topics stay focused",
+                        checked = preferences.flirtyModeEnabled,
+                        onCheckedChange = onSetFlirtyModeEnabled
+                    )
                 }
             }
 
@@ -254,7 +262,7 @@ fun SecuritySettingsScreen(
                         text = if (preferences.adminAuthorityActive) {
                             "Owner: ${BuildConfig.OWNER_NAME} • ADMIN AUTHORITY ACTIVE"
                         } else {
-                            "Owner: ${BuildConfig.OWNER_NAME} • Standard Mode (Email Hidden)"
+                            "Owner: ${BuildConfig.OWNER_NAME} • Standard Mode (OTP Required)"
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = if (preferences.adminAuthorityActive) NeonEmerald else TacticalAmber
@@ -276,7 +284,7 @@ fun SecuritySettingsScreen(
                     Spacer(Modifier.height(8.dp))
                     if (isCloudSignedIn) {
                         Text(
-                            text = "Optional Cloud Backup Active • Owner: ${BuildConfig.OWNER_NAME} (Email Hidden)",
+                            text = "Owner phone verified • Cloud backup active for ${BuildConfig.OWNER_NAME}",
                             style = MaterialTheme.typography.bodySmall,
                             color = NeonEmerald
                         )
@@ -289,26 +297,13 @@ fun SecuritySettingsScreen(
                                 .testTag("cloud_sign_out_button"),
                             border = BorderStroke(1.dp, TacticalAmber)
                         ) {
-                            Text("Disconnect Optional Cloud Backup", color = TacticalAmber)
+                            Text("Sign out and lock app", color = TacticalAmber)
                         }
                     } else {
                         Text(
-                            text = "Optional: Connect Google only if you want cloud backup across devices.",
+                            text = "Verify the owner phone with SMS before connecting cloud backup.",
                             style = MaterialTheme.typography.bodySmall,
                             color = SoftIce
-                        )
-                        if (!cloudAuthError.isNullOrBlank()) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = cloudAuthError.orEmpty(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = CriticalCrimson
-                            )
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        GoogleSignInButton(
-                            onAuthSuccess = { cloudAuthError = null },
-                            onAuthError = { err -> cloudAuthError = err }
                         )
                     }
                 }
@@ -338,15 +333,26 @@ fun SecuritySettingsScreen(
                     )
                     ToggleRow(
                         title = "Continuous Conversation",
-                        subtitle = "Keep assistant ready for follow-up commands after replying",
+                        subtitle = "Keep MAIM listening after replies; an ongoing notification stays visible while listening is enabled",
                         checked = preferences.continuousConversation,
                         onCheckedChange = onSetContinuous
+                    )
+                    Text(
+                        text = "Android's speech-recognition provider may process microphone audio online; its privacy behavior depends on your device and recognition settings. Turn off both listening options to stop background listening.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TacticalAmber
                     )
                     ToggleRow(
                         title = "Auto-Speak Responses",
                         subtitle = "Vocalize MAIM replies in female Hindi/English neural voice",
                         checked = preferences.autoSpeakResponses,
                         onCheckedChange = onSetAutoSpeak
+                    )
+                    ToggleRow(
+                        title = "ElevenLabs Online Voice",
+                        subtitle = "Use selected voice online; spoken text goes to ElevenLabs. Device voice is used if unavailable.",
+                        checked = preferences.elevenLabsVoiceEnabled,
+                        onCheckedChange = onSetElevenLabsVoiceEnabled
                     )
 
                     Spacer(Modifier.height(8.dp))
@@ -467,6 +473,26 @@ fun SecuritySettingsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("PERMISSIONS & AUTO-INSTALL DIAGNOSTICS", style = MaterialTheme.typography.labelLarge, color = ArcCyan)
+
+                    Text(
+                        "CROSS-APP SCREEN HELPER",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ArcCyan
+                    )
+                    Text(
+                        "Enable MAIM in Android Accessibility settings. A small bubble appears over other apps; MAIM reads visible text only after you tap it and never taps or types. Review the preview before asking. If Claude is selected, the screen text may be sent to that provider.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SoftIce
+                    )
+                    OutlinedButton(
+                        onClick = onOpenScreenAssistSettings,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize(),
+                        border = BorderStroke(1.dp, ArcCyan)
+                    ) {
+                        Text("Set Up Cross-App Screen Helper", color = ArcCyan)
+                    }
 
                     PermissionRow("Microphone (Voice & Wake)", micGranted, onRequestAllPermissions)
                     PermissionRow("Notifications (Reminders)", notifGranted, onRequestAllPermissions)

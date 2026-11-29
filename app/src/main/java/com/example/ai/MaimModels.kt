@@ -43,7 +43,7 @@ data class MindStats(
 enum class LanguageMode(val label: String, val tag: String) {
     AUTO("Auto (EN / HI / Hinglish)", "auto"),
     ENGLISH("English", "en-IN"),
-    HINDI("Hindi (हिन्दी)", "hi-IN"),
+    HINDI("Hindi only (ज़्यादातर हिन्दी)", "hi-IN"),
     HINGLISH("Hinglish", "en-IN")
 }
 

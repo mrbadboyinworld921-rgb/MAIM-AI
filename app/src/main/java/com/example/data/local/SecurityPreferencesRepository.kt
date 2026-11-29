@@ -24,7 +24,9 @@ data class AssistantPreferences(
     val wakeWordEnabled: Boolean = true,
     val continuousConversation: Boolean = true,
     val autoSpeakResponses: Boolean = true,
-    val languageMode: LanguageMode = LanguageMode.AUTO,
+    val languageMode: LanguageMode = LanguageMode.HINDI,
+    val flirtyModeEnabled: Boolean = false,
+    val elevenLabsVoiceEnabled: Boolean = true,
     val ttsSpeechRate: Float = 1.0f,
     val ttsPitch: Float = 1.12f,
     val userHonorific: String = "Jitendra Maurya",
@@ -33,6 +35,7 @@ data class AssistantPreferences(
     val strictFirewallEnabled: Boolean = true,
     val autoSelfHealEnabled: Boolean = true,
     val adminAuthorityActive: Boolean = false,
+    val ownerPhoneUid: String? = null,
     val neuralXp: Long = 0L,
     val totalInteractions: Long = 0L
 )
@@ -47,6 +50,8 @@ class SecurityPreferencesRepository(private val context: Context) {
         val CONTINUOUS_CONVERSATION = booleanPreferencesKey("continuous_conversation")
         val AUTO_SPEAK = booleanPreferencesKey("auto_speak_responses")
         val LANGUAGE_MODE = stringPreferencesKey("language_mode")
+        val FLIRTY_MODE_ENABLED = booleanPreferencesKey("flirty_mode_enabled")
+        val ELEVENLABS_VOICE_ENABLED = booleanPreferencesKey("elevenlabs_voice_enabled")
         val TTS_RATE = floatPreferencesKey("tts_speech_rate")
         val TTS_PITCH = floatPreferencesKey("tts_pitch")
         val USER_HONORIFIC = stringPreferencesKey("user_honorific")
@@ -55,14 +60,15 @@ class SecurityPreferencesRepository(private val context: Context) {
         val STRICT_FIREWALL = booleanPreferencesKey("strict_firewall_enabled")
         val AUTO_SELF_HEAL = booleanPreferencesKey("auto_self_heal_enabled")
         val ADMIN_AUTHORITY_ACTIVE = booleanPreferencesKey("admin_authority_active")
+        val OWNER_PHONE_UID = stringPreferencesKey("owner_phone_uid")
         val NEURAL_XP = longPreferencesKey("neural_xp")
         val TOTAL_INTERACTIONS = longPreferencesKey("total_interactions")
     }
 
     val preferencesFlow: Flow<AssistantPreferences> = context.maimDataStore.data.map { prefs ->
-        val languageName = prefs[Keys.LANGUAGE_MODE] ?: LanguageMode.AUTO.name
+        val languageName = prefs[Keys.LANGUAGE_MODE] ?: LanguageMode.HINDI.name
         val language = enumValues<LanguageMode>().firstOrNull { it.name == languageName }
-            ?: LanguageMode.AUTO
+            ?: LanguageMode.HINDI
 
         val mindModeName = prefs[Keys.MIND_MODE] ?: MindMode.AUTONOMOUS_MIND.name
         val mindMode = enumValues<MindMode>().firstOrNull { it.name == mindModeName }
@@ -75,6 +81,8 @@ class SecurityPreferencesRepository(private val context: Context) {
             continuousConversation = prefs[Keys.CONTINUOUS_CONVERSATION] ?: true,
             autoSpeakResponses = prefs[Keys.AUTO_SPEAK] ?: true,
             languageMode = language,
+            flirtyModeEnabled = prefs[Keys.FLIRTY_MODE_ENABLED] ?: false,
+            elevenLabsVoiceEnabled = prefs[Keys.ELEVENLABS_VOICE_ENABLED] ?: true,
             ttsSpeechRate = prefs[Keys.TTS_RATE] ?: 1.0f,
             ttsPitch = prefs[Keys.TTS_PITCH] ?: 1.12f,
             userHonorific = prefs[Keys.USER_HONORIFIC] ?: "Jitendra Maurya",
@@ -83,6 +91,7 @@ class SecurityPreferencesRepository(private val context: Context) {
             strictFirewallEnabled = prefs[Keys.STRICT_FIREWALL] ?: true,
             autoSelfHealEnabled = prefs[Keys.AUTO_SELF_HEAL] ?: true,
             adminAuthorityActive = prefs[Keys.ADMIN_AUTHORITY_ACTIVE] ?: false,
+            ownerPhoneUid = prefs[Keys.OWNER_PHONE_UID],
             neuralXp = prefs[Keys.NEURAL_XP] ?: 0L,
             totalInteractions = prefs[Keys.TOTAL_INTERACTIONS] ?: 0L
         )
@@ -125,6 +134,14 @@ class SecurityPreferencesRepository(private val context: Context) {
         context.maimDataStore.edit { it[Keys.LANGUAGE_MODE] = mode.name }
     }
 
+    suspend fun setFlirtyModeEnabled(enabled: Boolean) {
+        context.maimDataStore.edit { it[Keys.FLIRTY_MODE_ENABLED] = enabled }
+    }
+
+    suspend fun setElevenLabsVoiceEnabled(enabled: Boolean) {
+        context.maimDataStore.edit { it[Keys.ELEVENLABS_VOICE_ENABLED] = enabled }
+    }
+
     suspend fun setTtsSpeechRate(rate: Float) {
         context.maimDataStore.edit { it[Keys.TTS_RATE] = rate.coerceIn(0.6f, 1.5f) }
     }
@@ -156,6 +173,11 @@ class SecurityPreferencesRepository(private val context: Context) {
 
     suspend fun setAdminAuthorityActive(active: Boolean) {
         context.maimDataStore.edit { it[Keys.ADMIN_AUTHORITY_ACTIVE] = active }
+    }
+
+    suspend fun setOwnerPhoneUid(uid: String) {
+        require(uid.isNotBlank())
+        context.maimDataStore.edit { it[Keys.OWNER_PHONE_UID] = uid }
     }
 
     suspend fun awardEvolutionProgress(deltaXp: Long, incrementInteraction: Boolean): Long {
